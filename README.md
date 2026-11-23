@@ -173,8 +173,9 @@ A reusable workflow restores a .NET solution, `<repository name>.slnx` unless `s
 mode, so every project needs its `packages.lock.json` (`RestorePackagesWithLockFile`), builds it in Release and runs
 its xunit.v3 tests on Microsoft.Testing.Platform, with the SDK and test runner that its `global.json` selects. Warnings
 fail the build where the projects make them errors; `submodules: true` checks out the submodules for a build that
-needs them. It builds and tests on Ubuntu and Windows unless `runners` lists other runners, and keeps the xunit TRX
-reports of a runner whose tests fail as the `test-results-<runner>` artifact.
+needs them. It builds and tests on Ubuntu and Windows unless `runners` lists other runners; `apt-packages` are installed
+on the Linux ones first. It keeps the xunit TRX reports of a runner whose tests fail as the `test-results-<runner>`
+artifact.
 
 Given `allowed-licenses`, a JSON file in the repository such as `["MIT", "Apache-2.0"]`, the first runner checks with
 [nuget-license](https://github.com/sensslen/nuget-license) that every NuGet package the solution restores, transitive

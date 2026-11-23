@@ -15,6 +15,10 @@ on:
         description: Also check out the submodules, for a build that needs them.
         type: boolean
         default: false
+      apt-packages:
+        description: System packages that the build or the tests need on Linux runners, such as meson nasm, separated by spaces.
+        type: string
+        default: ''
       allowed-licenses:
         description: >-
           A JSON file in the repository that lists the licenses, such as ["MIT", "Apache-2.0"], that every NuGet
@@ -55,6 +59,15 @@ jobs:
           global-json-file: global.json
           cache: true
           cache-dependency-path: '**/packages.lock.json'
+
+      - name: Install system packages
+        if: ${{ inputs.apt-packages && runner.os == 'Linux' }}
+        env:
+          PACKAGES: ${{ inputs.apt-packages }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          sudo apt-get update
+          sudo apt-get install -y "${packages[@]}"
 
       - name: Restore
         run: dotnet restore "$SOLUTION" --locked-mode

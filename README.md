@@ -85,8 +85,8 @@ Its outputs are the `version` to build and the `ref` (a commit) to build from.
 
 A reusable workflow builds a Python app whose package is `src/<lowercase repository name>` on Linux, macOS and
 Windows, with Nuitka or, given `builder: pyinstaller`, with PyInstaller, from the dependencies that its `uv.lock`
-pins. Without a `version` it keeps debug builds as artifacts; with one it builds onefile executables, signs the Windows one with `codesign` and attaches them to the
-release `v<version>`.
+pins. Without a `version` it keeps debug builds as artifacts; with one it builds onefile executables, signs the
+Windows one with `codesign` and attaches them to the release `v<version>`.
 
 Each executable of a release comes with `<name>_THIRD-PARTY-NOTICES.md`, written from what was installed for that
 system: the Python runtime and every package with its version, licence and a link to its source code, then their licence
@@ -112,8 +112,10 @@ A reusable workflow lints a Python app with Ruff (and mypy, given `mypy: true`),
 line entry points, `<lowercase repository name> --help` and `python -m <lowercase repository name> --help`, on the
 dependencies that its `uv.lock` pins. The tests run on Ubuntu unless `runners` lists other runners; `apt-packages` are
 installed on the Linux ones. Given `pnpm-build: true`, `pnpm build` runs before the tests, on Node 24 from the packages
-that `pnpm-lock.yaml` pins, for tests that need what it builds. Run builds after it, so that nothing is built from code
-that fails them:
+that `pnpm-lock.yaml` pins, for tests that need what it builds. A Python project in a folder of a repository of
+another language, such as `tools/models`, is checked with that folder as `working-directory`, and with
+`entry-points: false` when it has no entry points named after the repository. Run builds after it, so that nothing is
+built from code that fails them:
 
 ```yaml
 jobs:
@@ -207,6 +209,13 @@ locked mode like the .NET checks, which needs `win-x64` and `linux-x64` in the p
 a worker process the same way into that folder of the app, and the files of `artifact`, which an earlier job of the
 run uploaded, join the app's files.
 
+A worker that its project publishes with NativeAOT links against the C library of the machine that builds it, so on
+Linux it may need a glibc as new as that of `linux-runner`, the runner of the Linux build, `ubuntu-latest` unless
+given; an older runner such as `ubuntu-22.04` keeps it running on older systems. The workflow installs clang and zlib's
+headers there for it. `check`, a bash command such as a start test of the worker processes, runs in the checkout once
+the app and the files of `artifact` are in place, with the app's folder in `APP`, before anything is signed or packed;
+when it fails, the release stops.
+
 For Windows, vpk packs an installer, a portable zip and the update packages, and `codesign` signs every PE file
 that is not signed yet, satellite assemblies and native libraries included: all of the app's files in one round and the
 installer in a second, so a release asks for the PIN twice. For Linux, vpk packs an AppImage and the update packages,
@@ -224,7 +233,9 @@ packages, and the workflow then uploads the `.deb` and the `win` and `linux` upd
 the S3 API. The store comes from the Actions secrets `RELEASE_STORE_ENDPOINT_URL`, `RELEASE_STORE_REGION`,
 `RELEASE_STORE_BUCKET`, `RELEASE_STORE_ACCESS_KEY_ID` and `RELEASE_STORE_SECRET_ACCESS_KEY`, whose key needs to list,
 read and write files in the bucket. The app reads the feeds over HTTPS from the bucket's public address, which it can
-take as a build property from an Actions variable:
+take as a build property from an Actions variable. `release-notes`, Markdown such as the description of the GitHub
+release, go into the release's packages, so that each package of the version lists them in the feeds as
+`NotesMarkdown` and, converted, as `NotesHTML`, which the app reads from Velopack's `VelopackAsset`:
 
 ```yaml
 jobs:
@@ -250,6 +261,7 @@ jobs:
       categories: Office;
       deb-depends: libc6 (>= 2.33), libicu74 | libicu72, libfontconfig1
       properties: UpdateFeedUrl=${{ vars.UPDATE_FEED_URL }}
+      release-notes: ${{ github.event.release.body }}
       upload: true
 ```
 
@@ -258,7 +270,11 @@ jobs:
 A reusable workflow releases a .NET server for Linux as a container image and as archives. It publishes the `project`
 in locked mode like the .NET checks, which needs `linux-x64` and every runtime of `runtimes` in the project's
 `RuntimeIdentifiers`, and the files of `artifact`, which an earlier job of the run uploaded, join the server's files in
-the image and in each archive.
+the image and in each archive, such as language data or a model that the server reads beside it. Each line of
+`workers`, `<folder>=<project>`, publishes a worker process self-contained and ReadyToRun, or as its project sets, into
+that folder of the server, in the image and in each archive. NativeAOT workers are built as for the app releases, on
+`linux-runner` with clang and zlib's headers, and only for the runner's architecture, so an archive for another runtime
+cannot carry them.
 
 The .NET SDK builds the image for `linux-x64` without a Dockerfile (`PublishContainer`), so the project sets its base
 image, port, user and environment with the SDK's container properties. The image goes to `registry`, `ghcr.io` unless

@@ -51,6 +51,12 @@ on:
           into that folder of the app.
         type: string
         default: ''
+      linux-runner:
+        description: >-
+          The runner of the Linux build, such as ubuntu-22.04 for NativeAOT workers that run on older systems: they may
+          need a C library (glibc) as new as its own.
+        type: string
+        default: ubuntu-latest
       artifact:
         description: >-
           An artifact of an earlier job whose files join the app's files, such as data that one job builds for every
@@ -78,7 +84,7 @@ jobs:
             runtime: win-x64
             channel: win
             extension: .exe
-          - os: ubuntu-latest
+          - os: ${{ inputs.linux-runner }}
             system: Linux
             runtime: linux-x64
             channel: linux
@@ -104,6 +110,13 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+
+      # NativeAOT links on Linux with clang and needs zlib's headers, which not every runner image has.
+      - name: Install the NativeAOT tools
+        if: ${{ inputs.workers && runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
 
       - name: Publish
         env:

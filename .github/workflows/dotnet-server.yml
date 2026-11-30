@@ -35,6 +35,12 @@ on:
           self-contained with ReadyToRun, or as its project sets, such as NativeAOT, into that folder of the server.
         type: string
         default: ''
+      linux-runner:
+        description: >-
+          The runner of the builds, such as ubuntu-22.04 for NativeAOT workers that run on older systems: they may need
+          a C library (glibc) as new as its own.
+        type: string
+        default: ubuntu-latest
       artifact:
         description: An artifact of an earlier job whose files join the server's files in the image and the archives.
         type: string
@@ -57,7 +63,7 @@ env:
 jobs:
   image:
     name: Image
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux-runner }}
     permissions:
       contents: read
       packages: write
@@ -111,7 +117,7 @@ jobs:
 
   archives:
     name: Archives
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux-runner }}
     permissions:
       contents: write
 

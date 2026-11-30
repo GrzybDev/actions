@@ -63,6 +63,12 @@ on:
           system.
         type: string
         default: ''
+      check:
+        description: >-
+          A bash command that checks the published app before it is signed and packed, such as a start test of its
+          worker processes; it runs in the checkout, with the app's folder in APP.
+        type: string
+        default: ''
       upload:
         description: >-
           Upload the update feeds, their packages and the .deb to the release store that the RELEASE_STORE_* secrets
@@ -140,6 +146,13 @@ jobs:
         with:
           name: ${{ inputs.artifact }}
           path: ${{ runner.temp }}/app
+
+      - name: Check the app
+        if: ${{ inputs.check }}
+        env:
+          CHECK: ${{ inputs.check }}
+          APP: ${{ runner.temp }}/app
+        run: eval "$CHECK"
 
       # vpk has to be the version of the Velopack library that the app runs.
       - id: app

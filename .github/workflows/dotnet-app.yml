@@ -69,6 +69,12 @@ on:
           worker processes; it runs in the checkout, with the app's folder in APP.
         type: string
         default: ''
+      release-notes:
+        description: >-
+          The release's notes in Markdown, such as the description of its GitHub release, which the update feeds give
+          with its packages as NotesMarkdown and, converted, NotesHTML.
+        type: string
+        default: ''
       upload:
         description: >-
           Upload the update feeds, their packages and the .deb to the release store that the RELEASE_STORE_* secrets
@@ -211,10 +217,15 @@ jobs:
           ICON: ${{ inputs.icon }}
           LINUX_ICONS: ${{ inputs.linux-icons }}
           CATEGORIES: ${{ inputs.categories }}
+          NOTES: ${{ inputs.release-notes }}
         run: |
           options=(--packId "$ID" --packVersion "$VERSION" --runtime "$RUNTIME" --mainExe "$EXECUTABLE")
           options+=(--packTitle "$NAME" --packAuthors "$AUTHORS")
           options+=(--packDir "$RUNNER_TEMP/app" --outputDir "$RUNNER_TEMP/releases")
+          if [[ -n "$NOTES" ]]; then
+            printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
+            options+=(--releaseNotes "$RUNNER_TEMP/notes.md")
+          fi
           if [[ "$RUNNER_OS" == Windows ]]; then
             options+=(--icon "$ICON" --signTemplate "$SIGN {{file...}}" --signParallel 1000)
           else

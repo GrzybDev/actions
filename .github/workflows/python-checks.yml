@@ -23,17 +23,31 @@ on:
         description: The runners to test on, as a JSON list such as ["ubuntu-latest", "windows-latest"].
         type: string
         default: '["ubuntu-latest"]'
+      working-directory:
+        description: The folder of the Python project, such as tools/models in a repository of another language.
+        type: string
+        default: .
+      entry-points:
+        description: >-
+          Call the command line entry points <lowercase repository name> --help and python -m <lowercase repository
+          name> --help after the tests.
+        type: boolean
+        default: true
 
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     steps:
       - uses: actions/checkout@v7
 
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: '3.14'
+          working-directory: ${{ inputs.working-directory }}
 
       - name: Check the code
         run: uv run --locked ruff check
@@ -54,12 +68,14 @@ jobs:
     defaults:
       run:
         shell: bash
+        working-directory: ${{ inputs.working-directory }}
     steps:
       - uses: actions/checkout@v7
 
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: '3.14'
+          working-directory: ${{ inputs.working-directory }}
 
       - name: Install system packages
         if: ${{ inputs.apt-packages && runner.os == 'Linux' }}
@@ -90,6 +106,7 @@ jobs:
           uv run --locked "${command[@]}"
 
       - name: Check the command line entry points
+        if: ${{ inputs.entry-points }}
         env:
           REPOSITORY: ${{ github.event.repository.name }}
         run: |

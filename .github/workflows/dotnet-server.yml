@@ -29,6 +29,12 @@ on:
         description: The Linux runtimes to pack an archive for, separated by spaces; the image is for linux-x64.
         type: string
         default: linux-x64
+      workers:
+        description: >-
+          The projects of the server's worker processes, one <folder>=<project> per line; each is published
+          self-contained with ReadyToRun, or as its project sets, such as NativeAOT, into that folder of the server.
+        type: string
+        default: ''
       artifact:
         description: An artifact of an earlier job whose files join the server's files in the image and the archives.
         type: string
@@ -43,6 +49,7 @@ env:
   PROJECT: ${{ inputs.project }}
   VERSION: ${{ inputs.version }}
   IMAGE: ${{ inputs.image }}
+  WORKERS: ${{ inputs.workers }}
   # A caller's environment does not reach a reusable workflow, so the opt-outs of the consumers' tools are set here.
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
@@ -64,6 +71,13 @@ jobs:
         with:
           global-json-file: global.json
 
+      # NativeAOT links on Linux with clang and needs zlib's headers, which not every runner image has.
+      - name: Install the NativeAOT tools
+        if: ${{ inputs.workers }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+
       # The image takes every file of the folder that the server is published to.
       - name: Add the artifact's files
         if: ${{ inputs.artifact }}
@@ -71,6 +85,16 @@ jobs:
         with:
           name: ${{ inputs.artifact }}
           path: ${{ runner.temp }}/server
+
+      - name: Publish the workers
+        if: ${{ inputs.workers }}
+        run: |
+          while IFS='=' read -r folder project; do
+            if [[ -n "$folder" ]]; then
+              dotnet publish "$project" -c Release -r linux-x64 --self-contained -p:PublishReadyToRun=true \
+                -p:RestoreLockedMode=true -p:Version="$VERSION" -o "$RUNNER_TEMP/server/$folder"
+            fi
+          done <<< "$WORKERS"
 
       # A pre-release gets only its own tag, so that X.Y, X and latest keep naming releases.
       - name: Publish the image
@@ -100,6 +124,12 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Install the NativeAOT tools
+        if: ${{ inputs.workers }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+
       - name: Download the artifact's files
         if: ${{ inputs.artifact }}
         uses: actions/download-artifact@v8
@@ -116,9 +146,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/archives"
           for runtime in $RUNTIMES; do
             name=${IMAGE##*/}-$VERSION-$runtime
-            dotnet publish "$PROJECT" -c Release -r "$runtime" --self-contained -p:PublishSingleFile=true \
-              -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -p:RestoreLockedMode=true \
-              -p:Version="$VERSION" -o "$RUNNER_TEMP/$name"
+            options=(-c Release -r "$runtime" --self-contained -p:PublishReadyToRun=true -p:RestoreLockedMode=true)
+            options+=(-p:Version="$VERSION")
+            dotnet publish "$PROJECT" "${options[@]}" -p:PublishSingleFile=true \
+              -p:IncludeNativeLibrariesForSelfExtract=true -o "$RUNNER_TEMP/$name"
+            while IFS='=' read -r folder project; do
+              if [[ -n "$folder" ]]; then dotnet publish "$project" "${options[@]}" -o "$RUNNER_TEMP/$name/$folder"; fi
+            done <<< "$WORKERS"
             if [[ -d "$RUNNER_TEMP/artifact" ]]; then cp -R "$RUNNER_TEMP/artifact/." "$RUNNER_TEMP/$name"; fi
             tar -czf "$RUNNER_TEMP/archives/$name.tar.gz" --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" "$name"
           done

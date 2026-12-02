@@ -45,6 +45,12 @@ on:
         description: An artifact of an earlier job whose files join the server's files in the image and the archives.
         type: string
         default: ''
+      executables:
+        description: >-
+          The programs among the artifact's files, as paths or globs relative to it separated by spaces, such as
+          tools/*/*/ffmpeg tools/*/*/ffprobe, which get back the executable bit that an artifact does not keep.
+        type: string
+        default: ''
       upload:
         description: >-
           Upload the archives to the release store that the RELEASE_STORE_* secrets name, under server/<version>/.
@@ -56,6 +62,7 @@ env:
   VERSION: ${{ inputs.version }}
   IMAGE: ${{ inputs.image }}
   WORKERS: ${{ inputs.workers }}
+  EXECUTABLES: ${{ inputs.executables }}
   # A caller's environment does not reach a reusable workflow, so the opt-outs of the consumers' tools are set here.
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
@@ -91,6 +98,14 @@ jobs:
         with:
           name: ${{ inputs.artifact }}
           path: ${{ runner.temp }}/server
+
+      # A glob that matches nothing is left out, so that one list serves artifacts with and without a program.
+      - name: Make the artifact's programs executable
+        if: ${{ inputs.executables }}
+        working-directory: ${{ runner.temp }}/server
+        run: |
+          shopt -s nullglob
+          for file in $EXECUTABLES; do chmod +x "$file"; done
 
       - name: Publish the workers
         if: ${{ inputs.workers }}
@@ -142,6 +157,14 @@ jobs:
         with:
           name: ${{ inputs.artifact }}
           path: ${{ runner.temp }}/artifact
+
+      # The archives copy these files with cp -R, which keeps the executable bit.
+      - name: Make the artifact's programs executable
+        if: ${{ inputs.executables }}
+        working-directory: ${{ runner.temp }}/artifact
+        run: |
+          shopt -s nullglob
+          for file in $EXECUTABLES; do chmod +x "$file"; done
 
       # Each archive holds one folder named after it. Unpacking as root keeps the files' owner, so root owns them
       # instead of the runner's user id, which may name anyone on the server.

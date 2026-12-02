@@ -1,0 +1,155 @@
+name: .NET command-line tool release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version to release; its archives are attached to the release v<version>.
+        type: string
+        required: true
+      ref:
+        description: The ref to build, such as the commit that bump-version gives; the triggering commit when empty.
+        type: string
+        default: ''
+      project:
+        description: The tool's project, such as src/Tool/Tool.csproj.
+        type: string
+        required: true
+      name:
+        description: The name of the tool's executable, the AssemblyName of its project, which also names the archives.
+        type: string
+        required: true
+      files:
+        description: >-
+          Files of the repository that go beside the executable in each archive, such as LICENSE.md, one per line.
+        type: string
+        default: ''
+      upload:
+        description: >-
+          Upload the archives to the release store that the RELEASE_STORE_* secrets name, under <name>/<version>/.
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    name: Build for ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
+    # The signing machine never signs a file uploaded longer ago, so the two change together.
+    timeout-minutes: 150
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            system: Windows
+            runtime: win-x64
+            extension: .exe
+          - os: ubuntu-latest
+            system: Linux
+            runtime: linux-x64
+    defaults:
+      run:
+        shell: bash
+    env:
+      PROJECT: ${{ inputs.project }}
+      VERSION: ${{ inputs.version }}
+      RUNTIME: ${{ matrix.runtime }}
+      EXECUTABLE: ${{ inputs.name }}${{ matrix.extension }}
+      FOLDER: ${{ inputs.name }}-${{ inputs.version }}-${{ matrix.runtime }}
+      # A caller's environment does not reach a reusable workflow, so the opt-outs of the consumers' tools are set here.
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # The publish output also holds the symbols, which stay out of the archive.
+      - name: Publish
+        env:
+          FILES: ${{ inputs.files }}
+        run: |
+          dotnet publish "$PROJECT" -c Release -r "$RUNTIME" --self-contained -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true -p:RestoreLockedMode=true -p:Version="$VERSION" \
+            -o "$RUNNER_TEMP/publish"
+          mkdir -p "$RUNNER_TEMP/$FOLDER"
+          cp "$RUNNER_TEMP/publish/$EXECUTABLE" "$RUNNER_TEMP/$FOLDER"
+          while IFS= read -r file; do
+            if [[ -n "$file" ]]; then cp "$file" "$RUNNER_TEMP/$FOLDER"; fi
+          done <<< "$FILES"
+
+      # Before the signing wait, so that an executable that does not start stops the release at once.
+      - name: Check the tool
+        run: '"$RUNNER_TEMP/$FOLDER/$EXECUTABLE" --help'
+
+      - name: Sign the executable
+        if: ${{ runner.os == 'Windows' }}
+        uses: GrzybDev/actions/codesign@v1
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
+          AWS_ENDPOINT_URL: ${{ secrets.AWS_ENDPOINT_URL }}
+        with:
+          files: ${{ runner.temp }}/${{ env.FOLDER }}/${{ env.EXECUTABLE }}
+          version: ${{ inputs.version }}
+          app: ${{ inputs.name }}
+          store: ${{ vars.SIGNING_STORE || 's3://codesign' }}
+          subject: ${{ vars.SIGNING_SUBJECT }}
+
+      # The archive holds one folder named after it. Unpacking as root keeps the files' owner, so root owns them
+      # instead of the runner's user id, which may name anyone on the system.
+      - name: Pack the archive
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir archives
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            7z a -tzip "archives/$FOLDER.zip" "$FOLDER"
+          else
+            tar -czf "archives/$FOLDER.tar.gz" --owner=0 --group=0 --numeric-owner "$FOLDER"
+          fi
+
+      - name: Keep the archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: archive-${{ matrix.runtime }}
+          path: ${{ runner.temp }}/archives
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: archive-*
+          path: archives
+          merge-multiple: true
+
+      - name: Attach the archives to the release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: archives/*
+          tag_name: v${{ inputs.version }}
+
+      - name: Upload to the release store
+        if: ${{ inputs.upload }}
+        env:
+          NAME: ${{ inputs.name }}
+          VERSION: ${{ inputs.version }}
+          BUCKET: ${{ secrets.RELEASE_STORE_BUCKET }}
+          AWS_ENDPOINT_URL: ${{ secrets.RELEASE_STORE_ENDPOINT_URL }}
+          AWS_DEFAULT_REGION: ${{ secrets.RELEASE_STORE_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.RELEASE_STORE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_STORE_SECRET_ACCESS_KEY }}
+        run: |
+          for archive in archives/*; do
+            if [[ "$archive" == *.zip ]]; then type=application/zip; else type=application/gzip; fi
+            aws s3api put-object --bucket "$BUCKET" --key "$NAME/$VERSION/${archive#archives/}" --body "$archive" \
+              --content-type "$type" > /dev/null
+          done

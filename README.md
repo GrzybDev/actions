@@ -270,7 +270,9 @@ jobs:
 A reusable workflow releases a .NET server for Linux as a container image and as archives. It publishes the `project`
 in locked mode like the .NET checks, which needs `linux-x64` and every runtime of `runtimes` in the project's
 `RuntimeIdentifiers`, and the files of `artifact`, which an earlier job of the run uploaded, join the server's files in
-the image and in each archive, such as language data or a model that the server reads beside it. Each line of
+the image and in each archive, such as language data or a model that the server reads beside it. An artifact keeps no
+file modes, so `executables` names the programs among its files, as paths or globs relative to it separated by spaces,
+such as `tools/*/*/ffmpeg`, which are made executable again; a glob that matches nothing is skipped. Each line of
 `workers`, `<folder>=<project>`, publishes a worker process self-contained and ReadyToRun, or as its project sets, into
 that folder of the server, in the image and in each archive. NativeAOT workers are built as for the app releases, on
 `linux-runner` with clang and zlib's headers, and only for the runner's architecture, so an archive for another runtime
@@ -305,6 +307,42 @@ jobs:
       ref: ${{ needs.version.outputs.ref }}
       project: src/Server/Server.csproj
       image: example/server
+      upload: true
+```
+
+## .NET command-line tool releases
+
+A reusable workflow releases a .NET command-line tool for 64-bit Windows and Linux as archives. It publishes the
+`project` self-contained as a single file with its native libraries inside, in locked mode like the .NET checks, which
+needs `win-x64` and `linux-x64` in the project's `RuntimeIdentifiers`. `name` is the name of the executable, the
+project's `AssemblyName`; `<name> --help` has to exit with 0 before anything is signed or packed, or the release stops.
+`codesign` signs the Windows executable as the app `<name>`, which keeps it apart from the repository's other releases
+in the signing store.
+
+Each system gets an archive `<name>-<version>-<runtime>`, a `.zip` for `win-x64` and a `.tar.gz` for `linux-x64`. It
+holds one folder of the same name, owned by root in the `.tar.gz`: the executable without its symbols and the
+repository's `files`, one per line, such as its licence and third-party notices. The single file unpacks its native
+libraries when it starts, into `DOTNET_BUNDLE_EXTRACT_BASE_DIR`, else a `.net` folder in the temporary folder on Windows
+and in the home folder on Linux. Once both builds are done, the archives are attached to the release `v<version>`, and
+given `upload: true`, also uploaded under `<name>/<version>/` to the release store that the `RELEASE_STORE_*` secrets
+name, as for the app releases. The calling job grants `contents: write`:
+
+```yaml
+jobs:
+  tool:
+    needs: [checks, version]
+    permissions:
+      contents: write
+    uses: GrzybDev/actions/.github/workflows/dotnet-tool.yml@v1
+    secrets: inherit
+    with:
+      version: ${{ needs.version.outputs.version }}
+      ref: ${{ needs.version.outputs.ref }}
+      project: src/Tool/Tool.csproj
+      name: tool
+      files: |
+        LICENSE.md
+        THIRD-PARTY-NOTICES.md
       upload: true
 ```
 

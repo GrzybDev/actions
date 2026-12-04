@@ -111,11 +111,11 @@ jobs:
 A reusable workflow lints a Python app with Ruff (and mypy, given `mypy: true`), runs its tests and calls its command
 line entry points, `<lowercase repository name> --help` and `python -m <lowercase repository name> --help`, on the
 dependencies that its `uv.lock` pins. The tests run on Ubuntu unless `runners` lists other runners; `apt-packages` are
-installed on the Linux ones. Given `pnpm-build: true`, `pnpm build` runs before the tests, on Node 24 from the packages
-that `pnpm-lock.yaml` pins, for tests that need what it builds. A Python project in a folder of a repository of
-another language, such as `tools/models`, is checked with that folder as `working-directory`, and with
-`entry-points: false` when it has no entry points named after the repository. Run builds after it, so that nothing is
-built from code that fails them:
+installed on the Linux ones, and a runner whose tests fail lets the others finish. Given `pnpm-build: true`,
+`pnpm build` runs before the tests, on Node 24 from the packages that `pnpm-lock.yaml` pins, for tests that need what
+it builds. A Python project in a folder of a repository of another language, such as `tools/models`, is checked with
+that folder as `working-directory`, and with `entry-points: false` when it has no entry points named after the
+repository. Run builds after it, so that nothing is built from code that fails them:
 
 ```yaml
 jobs:
@@ -178,7 +178,8 @@ fail the build where the projects make them errors; `submodules: true` checks ou
 needs them. It builds and tests on Ubuntu and Windows unless `runners` lists other runners; `apt-packages` are installed
 on the Linux ones first. A solution whose build is larger than the free disk of a Linux runner sets
 `free-disk-space: true`, which first removes large preinstalled tools that no .NET build uses, such as the Android SDK.
-It keeps the xunit TRX reports of a runner whose tests fail as the `test-results-<runner>` artifact.
+A runner whose tests fail lets the others finish, and its xunit TRX reports stay as the `test-results-<runner>`
+artifact.
 
 Given `allowed-licenses`, a JSON file in the repository such as `["MIT", "Apache-2.0"]`, the first runner checks with
 [nuget-license](https://github.com/sensslen/nuget-license) that every NuGet package the solution restores, transitive

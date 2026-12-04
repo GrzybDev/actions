@@ -63,6 +63,8 @@ jobs:
     name: Test on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
+      # One runner's failures do not cancel the others, which then report all of theirs.
+      fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.runners) }}
     defaults:

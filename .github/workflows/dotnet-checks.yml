@@ -31,6 +31,12 @@ on:
           [{"Id": "Package", "Version": "1.2.3", "License": "MIT"}]; used only with allowed-licenses.
         type: string
         default: ''
+      free-disk-space:
+        description: >-
+          Removes preinstalled tools that no .NET build uses, such as the Android SDK, from Linux runners first, for a
+          solution whose build outgrows the free disk space of the runner.
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -50,6 +56,13 @@ jobs:
       AVALONIA_TELEMETRY_OPTOUT: '1'
 
     steps:
+      # Most of a Linux runner's disk holds preinstalled tools; these are the largest ones.
+      - name: Free disk space
+        if: ${{ inputs.free-disk-space && runner.os == 'Linux' }}
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
       - uses: actions/checkout@v7
         with:
           submodules: ${{ inputs.submodules }}

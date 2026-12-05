@@ -218,17 +218,19 @@ headers there for it. `check`, a bash command such as a start test of the worker
 the app and the files of `artifact` are in place, with the app's folder in `APP`, before anything is signed or packed;
 when it fails, the release stops.
 
-For Windows, vpk packs an installer, a portable zip and the update packages, and `codesign` signs every PE file
-that is not signed yet, satellite assemblies and native libraries included: all of the app's files in one round and the
-installer in a second, so a release asks for the PIN twice. For Linux, vpk packs an AppImage and the update packages,
-and a `.deb` installs the app into `/opt/<lowercase name>` with the command `<lowercase name>`, and a desktop entry and
-the `linux-icons` named after the app's `id`.
+For Windows, vpk packs an installer, a portable zip and the update packages, and `codesign` signs every PE file that is
+not signed yet, satellite assemblies and native libraries included, except the Visual C++ runtime, which keeps
+Microsoft's signature: all of the app's files in one round and the installer in a second, so a release asks for the PIN
+twice. For Linux, vpk packs an AppImage and the update packages, and a `.deb` installs the app into
+`/opt/<lowercase name>` with the command `<lowercase name>`, and a desktop entry and the `linux-icons` named after the
+app's `id`.
 
 The `id` identifies the app to its updates and names its install folder, `%LOCALAPPDATA%\<id>` on Windows, which an
-uninstall removes whole, so the app keeps its own data in a folder of another name. It also names the installers, as
-vpk makes them and its upload expects them: `<id>-win-Setup.exe`, `<id>-win-Portable.zip` and `<id>.AppImage`. The
-`.deb` is `<lowercase name>_amd64.deb`, where `<name>` is `name`, the repository's name unless given, which also titles
-the app. The installers keep their names from one release to the next and are attached to the release `v<version>`.
+uninstall removes whole, so the app keeps its own data in a folder of another name. It also names the installers, as vpk
+makes them and its upload expects them: `<id>-win-Setup.exe`, `<id>-win-Portable.zip` and `<id>.AppImage`. The `.deb` is
+`<lowercase name>_amd64.deb`, where `<name>` is `name`, the repository's name unless given, which also titles the app.
+The installers keep their names from one release to the next and are attached to the draft release `v<version>`, which
+the caller publishes once all of its parts are attached.
 
 Given `upload: true`, the builds first download the latest release from the release store, so that vpk adds delta
 packages, and the workflow then uploads the `.deb` and the `win` and `linux` update feeds with their packages through
@@ -291,9 +293,9 @@ Each runtime of `runtimes`, separated by spaces and `linux-x64` unless given, ge
 owned by root: the server published self-contained and ReadyToRun as a single file, and the rest of the project's
 publish output, such as a systemd unit that the project adds to it. The single file unpacks its native libraries when it
 starts, into `DOTNET_BUNDLE_EXTRACT_BASE_DIR` or the home folder of the user that runs it. The archives are attached to
-the release `v<version>`, and given `upload: true`, also uploaded under `server/<version>/` to the release store that
-the `RELEASE_STORE_*` secrets name, as for the app releases. The calling job grants `packages: write` for the image and
-`contents: write` for the release:
+the draft release `v<version>`, and given `upload: true`, also uploaded under `server/<version>/` to the release store
+that the `RELEASE_STORE_*` secrets name, as for the app releases. The calling job grants `packages: write` for the image
+and `contents: write` for the release:
 
 ```yaml
 jobs:
@@ -325,9 +327,9 @@ Each system gets an archive `<name>-<version>-<runtime>`, a `.zip` for `win-x64`
 holds one folder of the same name, owned by root in the `.tar.gz`: the executable without its symbols and the
 repository's `files`, one per line, such as its licence and third-party notices. The single file unpacks its native
 libraries when it starts, into `DOTNET_BUNDLE_EXTRACT_BASE_DIR`, else a `.net` folder in the temporary folder on Windows
-and in the home folder on Linux. Once both builds are done, the archives are attached to the release `v<version>`, and
-given `upload: true`, also uploaded under `<name>/<version>/` to the release store that the `RELEASE_STORE_*` secrets
-name, as for the app releases. The calling job grants `contents: write`:
+and in the home folder on Linux. Once both builds are done, the archives are attached to the draft release `v<version>`,
+and given `upload: true`, also uploaded under `<name>/<version>/` to the release store that the `RELEASE_STORE_*`
+secrets name, as for the app releases. The calling job grants `contents: write`:
 
 ```yaml
 jobs:

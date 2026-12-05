@@ -218,6 +218,9 @@ jobs:
           LINUX_ICONS: ${{ inputs.linux-icons }}
           CATEGORIES: ${{ inputs.categories }}
           NOTES: ${{ inputs.release-notes }}
+          # vpk hands all files of a round to cmd.exe in one command of at most 8191 characters, so their paths
+          # stay short.
+          VELOPACK_TEMP: ${{ runner.temp }}/vpk
         run: |
           options=(--packId "$ID" --packVersion "$VERSION" --runtime "$RUNTIME" --mainExe "$EXECUTABLE")
           options+=(--packTitle "$NAME" --packAuthors "$AUTHORS")
@@ -228,6 +231,9 @@ jobs:
           fi
           if [[ "$RUNNER_OS" == Windows ]]; then
             options+=(--icon "$ICON" --signTemplate "$SIGN {{file...}}" --signParallel 1000)
+            # The Visual C++ runtime keeps Microsoft's signature, which vpk would replace where Windows does not
+            # trust it.
+            options+=(--signExclude '(msvcp140|vcruntime140)(_[0-9a-z]+)?[.]dll$')
           else
             # vpk builds the AppImage's file system with mksquashfs and the delta packages with zstd.
             sudo apt-get install -y squashfs-tools zstd

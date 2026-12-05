@@ -136,6 +136,8 @@ jobs:
         with:
           files: archives/*
           tag_name: v${{ inputs.version }}
+          # The action would otherwise publish a draft it attaches files to; the caller publishes the release.
+          draft: true
 
       - name: Upload to the release store
         if: ${{ inputs.upload }}

@@ -142,9 +142,11 @@ executable `<repository name>.Tests.exe` there. A 32-bit library passes `platfor
 built) and keeps the build, without the files named after the repository such as the tests, as the `DebugBuild`
 artifact; it reuses what vcpkg built in earlier runs. The calling workflow grants `security-events: write` for the
 analysis, and also `actions: read` in a private repository, whose results stay in the run as the `CodeQL` artifact
-because a personal account has no code scanning for it. `cpp-dll.yml` builds the Release configuration from scratch,
-runs the tests, signs the `library` with `codesign` and attaches it, with the repository's `THIRD-PARTY-NOTICES.md` if
-there is one, to the release `v<version>`:
+because a personal account has no code scanning for it. A platform other than `x64` adds itself to both artifact names
+(`DebugBuild-x86`), its vcpkg cache and its code scanning category (`/language:cpp/platform:x86`), so a matrix can
+check several platforms in one run. `cpp-dll.yml` builds the Release configuration from scratch, runs the tests, signs
+the `library` with `codesign` and attaches it, with the repository's `THIRD-PARTY-NOTICES.md` if there is one, to the
+release `v<version>`; a matrix of platforms and libraries releases one library per platform with `max-parallel: 1`:
 
 ```yaml
 jobs:

@@ -210,22 +210,23 @@ A reusable workflow releases a .NET desktop app for 64-bit Windows and Linux wit
 the vpk that matches the Velopack package of the app. It publishes the `project` self-contained and ReadyToRun, in
 locked mode like the .NET checks, which needs `win-x64` and `linux-x64` in the project's `RuntimeIdentifiers`. The
 `properties` are MSBuild properties, one `Name=Value` per line. Each line of `workers`, `<folder>=<project>`, publishes
-a worker process the same way into that folder of the app, and the files of `artifact`, which an earlier job of the
-run uploaded, join the app's files.
+an executable that ships inside the app, such as a worker process or a command-line tool, the same way into that folder
+of the app, and the files of `artifact`, which an earlier job of the run uploaded, join the app's files.
 
-A worker that its project publishes with NativeAOT links against the C library of the machine that builds it, so on
-Linux it may need a glibc as new as that of `linux-runner`, the runner of the Linux build, `ubuntu-latest` unless
-given; an older runner such as `ubuntu-22.04` keeps it running on older systems. The workflow installs clang and zlib's
-headers there for it. `check`, a bash command such as a start test of the worker processes, runs in the checkout once
-the app and the files of `artifact` are in place, with the app's folder in `APP`, before anything is signed or packed;
-when it fails, the release stops.
+An executable of `workers` that its project publishes with NativeAOT links against the C library of the machine that
+builds it, so on Linux it may need a glibc as new as that of `linux-runner`, the runner of the Linux build,
+`ubuntu-latest` unless given; an older runner such as `ubuntu-22.04` keeps it running on older systems. The workflow
+installs clang and zlib's headers there for it. `check`, a bash command such as a start test of the worker processes,
+runs in the checkout once the app and the files of `artifact` are in place, with the app's folder in `APP`, before
+anything is signed or packed; when it fails, the release stops.
 
 For Windows, vpk packs an installer, a portable zip and the update packages, and `codesign` signs every PE file that is
 not signed yet, satellite assemblies and native libraries included, except the Visual C++ runtime, which keeps
 Microsoft's signature: all of the app's files in one round and the installer in a second, so a release asks for the PIN
 twice. For Linux, vpk packs an AppImage and the update packages, and a `.deb` installs the app into
-`/opt/<lowercase name>` with the command `<lowercase name>`, and a desktop entry and the `linux-icons` named after the
-app's `id`.
+`/opt/<lowercase name>` with a desktop entry and the `linux-icons` named after the app's `id`, and the command
+`<lowercase name>`, which starts the app's executable, or the file of the app's folder that `deb-command` names, such
+as `cli/<tool>` for a command-line tool that ships inside the app.
 
 The `id` identifies the app to its updates and names its install folder, `%LOCALAPPDATA%\<id>` on Windows, which an
 uninstall removes whole, so the app keeps its own data in a folder of another name. It also names the installers, as vpk
@@ -320,18 +321,22 @@ jobs:
 
 A reusable workflow releases a .NET command-line tool for 64-bit Windows and Linux as archives. It publishes the
 `project` self-contained as a single file with its native libraries inside, in locked mode like the .NET checks, which
-needs `win-x64` and `linux-x64` in the project's `RuntimeIdentifiers`. `name` is the name of the executable, the
+needs `win-x64` and `linux-x64` in the project's `RuntimeIdentifiers`. A project that sets `PublishAot` publishes a
+NativeAOT executable instead, with its native libraries beside it; on Linux it links against the C library of
+`linux-runner`, `ubuntu-latest` unless given, as the app's workers do, with clang and zlib's headers that the workflow
+installs. `name` is the name of the executable, the
 project's `AssemblyName`; `<name> --help` has to exit with 0 before anything is signed or packed, or the release stops.
 `codesign` signs the Windows executable as the app `<name>`, which keeps it apart from the repository's other releases
 in the signing store.
 
 Each system gets an archive `<name>-<version>-<runtime>`, a `.zip` for `win-x64` and a `.tar.gz` for `linux-x64`. It
-holds one folder of the same name, owned by root in the `.tar.gz`: the executable without its symbols and the
-repository's `files`, one per line, such as its licence and third-party notices. The single file unpacks its native
-libraries when it starts, into `DOTNET_BUNDLE_EXTRACT_BASE_DIR`, else a `.net` folder in the temporary folder on Windows
-and in the home folder on Linux. Once both builds are done, the archives are attached to the draft release `v<version>`,
-and given `upload: true`, also uploaded under `<name>/<version>/` to the release store that the `RELEASE_STORE_*`
-secrets name, as for the app releases. The calling job grants `contents: write`:
+holds one folder of the same name, owned by root in the `.tar.gz`: the executable and the native libraries beside it
+without their symbols, and the repository's `files`, one per line, such as its licence and third-party notices. A
+single file unpacks its native libraries when it starts, into `DOTNET_BUNDLE_EXTRACT_BASE_DIR`, else a `.net` folder
+in the temporary folder on Windows and in the home folder on Linux. Once both builds are done, the archives are
+attached to the draft release `v<version>`, and given `upload: true`, also uploaded under `<name>/<version>/` to the
+release store that the `RELEASE_STORE_*` secrets name, as for the app releases. The calling job grants
+`contents: write`:
 
 ```yaml
 jobs:

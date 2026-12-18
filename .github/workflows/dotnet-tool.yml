@@ -24,6 +24,12 @@ on:
           Files of the repository that go beside the executable in each archive, such as LICENSE.md, one per line.
         type: string
         default: ''
+      linux-runner:
+        description: >-
+          The runner of the Linux build, such as ubuntu-22.04 for a NativeAOT tool that runs on older systems: it may
+          need a C library (glibc) as new as its own.
+        type: string
+        default: ubuntu-latest
       upload:
         description: >-
           Upload the archives to the release store that the RELEASE_STORE_* secrets name, under <name>/<version>/.
@@ -43,7 +49,7 @@ jobs:
             system: Windows
             runtime: win-x64
             extension: .exe
-          - os: ubuntu-latest
+          - os: ${{ inputs.linux-runner }}
             system: Linux
             runtime: linux-x64
     defaults:
@@ -68,7 +74,17 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The publish output also holds the symbols, which stay out of the archive.
+      # NativeAOT links on Linux with clang and needs zlib's headers, which not every runner image has.
+      - name: Install the NativeAOT tools
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          if [[ "$(dotnet msbuild "$PROJECT" -getProperty:PublishAot)" == true ]]; then
+            sudo apt-get update
+            sudo apt-get install -y clang zlib1g-dev
+          fi
+
+      # A project that publishes with NativeAOT ignores the single file and keeps its native libraries beside the
+      # executable, which go into the archive with it. The symbols stay out.
       - name: Publish
         env:
           FILES: ${{ inputs.files }}
@@ -77,7 +93,12 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true -p:RestoreLockedMode=true -p:Version="$VERSION" \
             -o "$RUNNER_TEMP/publish"
           mkdir -p "$RUNNER_TEMP/$FOLDER"
-          cp "$RUNNER_TEMP/publish/$EXECUTABLE" "$RUNNER_TEMP/$FOLDER"
+          for file in "$RUNNER_TEMP/publish"/*; do
+            case "$file" in
+              *.pdb | *.dbg) ;;
+              *) cp "$file" "$RUNNER_TEMP/$FOLDER" ;;
+            esac
+          done
           while IFS= read -r file; do
             if [[ -n "$file" ]]; then cp "$file" "$RUNNER_TEMP/$FOLDER"; fi
           done <<< "$FILES"

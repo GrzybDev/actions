@@ -41,14 +41,20 @@ on:
         description: The Depends field of the .deb, the packages of the system libraries that the app loads.
         type: string
         required: true
+      deb-command:
+        description: >-
+          The file in the app's folder that the .deb's command <lowercase name> starts, such as cli/<name> for a
+          command-line tool that ships inside the app; the app's executable when empty.
+        type: string
+        default: ''
       properties:
         description: MSBuild properties to publish with, one Name=Value per line.
         type: string
         default: ''
       workers:
         description: >-
-          The projects of the app's worker processes, one <folder>=<project> per line; each is published like the app
-          into that folder of the app.
+          The projects of executables that ship inside the app, such as its worker processes or a command-line tool,
+          one <folder>=<project> per line; each is published like the app into that folder of the app.
         type: string
         default: ''
       linux-runner:
@@ -252,6 +258,7 @@ jobs:
           LINUX_ICONS: ${{ inputs.linux-icons }}
           CATEGORIES: ${{ inputs.categories }}
           DEPENDS: ${{ inputs.deb-depends }}
+          COMMAND: ${{ inputs.deb-command }}
         run: |
           package=$(tr "[:upper:]" "[:lower:]" <<< "$NAME")
           # Debian orders a version with ~ before the same version without it, as SemVer orders a pre-release.
@@ -259,7 +266,7 @@ jobs:
           root="$RUNNER_TEMP/deb"
           mkdir -p "$root/DEBIAN" "$root/opt" "$root/usr/bin" "$root/usr/share/applications"
           cp -R "$RUNNER_TEMP/app" "$root/opt/$package"
-          ln -s "/opt/$package/$EXECUTABLE" "$root/usr/bin/$package"
+          ln -s "/opt/$package/${COMMAND:-$EXECUTABLE}" "$root/usr/bin/$package"
           for icon in "$LINUX_ICONS"/*.png; do
             size=$(basename "$icon" .png)
             mkdir -p "$root/usr/share/icons/hicolor/${size}x$size/apps"
